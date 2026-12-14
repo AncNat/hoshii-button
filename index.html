@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>欲しい！ボタン｜今年買ってよかったもの教えてくれ</title>
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
   :root{--bg:#fff7ef;--ink:#3a2a22;--sub:#8a7366;--accent:#ff4f6d;--accent2:#ffb347;--card:#fff;--line:#f1e2d6;--good:#2bb673;
         --g-buy:#ff4f6d;--g-exp:#1f9e8f;--g-quit:#7b5cd6}
@@ -122,7 +123,8 @@
 </style>
 </head>
 <body>
-<div id="phone">
+
+<div id="phone" class="hidden">
   <div class="title-band">今年買ってよかったもの教えてくれ</div>
   <main>
     <div id="p-wait" class="msg">まもなく始まります。<br>発表が始まったら、ここにボタンが出ます。</div>
@@ -139,24 +141,111 @@
   </main>
 </div>
 
+<div id="screen" class="hidden">
+  <div class="title-band">今年買ってよかったもの教えてくれ</div>
+  <div id="s-live" class="stage">
+    <div class="stage-main">
+      <span class="badge" id="s-badge">いま発表中</span>
+      <div class="spk-name" id="s-name">まもなく始まります</div>
+      <div class="s-items" id="s-items"></div>
+    </div>
+    <div class="qr-box">
+      <div id="qr"></div>
+      <p>スマホで読み取って<br>ボタンを押してください</p>
+      <small>ログインは不要です</small>
+    </div>
+  </div>
+  <div id="s-result" class="ranking hidden">
+    <h2>🏆 結果発表 🏆</h2>
+    <div id="s-rank"></div>
+  </div>
+</div>
+
+<div id="admin" class="hidden">
+  <div class="title-band">運営メニュー</div>
+  <div class="mode-box mode-wait" id="a-mode">いまの画面：待機中</div>
+  <section>
+    <h3>画面のURL</h3>
+    <p class="hint">投影用はプロジェクターのPCで開いてください。参加者は投影画面のQRコードから入ります。</p>
+    <div class="row"><a class="btn accent" id="link-screen" target="_blank">投影用画面を開く</a><a class="btn light" id="link-phone" target="_blank">投票画面を開く</a></div>
+    <div class="url" id="url-text"></div>
+  </section>
+  <section>
+    <h3>1. 登壇者と紹介するものを登録</h3>
+    <p class="hint">1人につき最大3品まで。ジャンルは「買（買ってよかった）」「体（体験・行ってよかった）」「辞（やめてよかった）」から選びます。入力したら「保存」を押してください。上から発表順です。</p>
+    <div id="a-list"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn light" id="a-add">＋ 登壇者を追加</button>
+      <button class="btn" id="a-save">保存</button>
+    </div>
+    <div class="status" id="a-save-status"></div>
+  </section>
+  <section>
+    <h3>2. いま発表中の品を選ぶ</h3>
+    <p class="hint">選んだ品だけ、スマホにボタンが出ます（買＝欲しい！／体＝いいね！／辞＝辞めて正解！）。紹介する品が変わるたびに押してください。</p>
+    <div class="pick" id="a-pick"></div>
+  </section>
+  <section>
+    <h3>3. 結果発表</h3>
+    <div class="row">
+      <button class="btn accent" id="a-result">ランキングを発表する</button>
+      <button class="btn light" id="a-back">LT中の画面に戻す</button>
+    </div>
+  </section>
+  <section>
+    <h3>リセット</h3>
+    <p class="hint">リハーサル後などに、押された数をすべて0に戻します。登壇者の登録は残ります。</p>
+    <button class="btn danger" id="a-reset">投票をリセット</button>
+    <div class="confirm-box hidden" id="a-confirm">本当にリセットしますか？元に戻せません。
+      <div class="row" style="margin-top:8px"><button class="btn danger small" id="a-reset-yes">リセットする</button><button class="btn light small" id="a-reset-no">やめる</button></div>
+    </div>
+    <div class="status" id="a-status"></div>
+  </section>
+</div>
+
 <script>
 var API = "https://script.google.com/macros/s/AKfycbz-fOsUMHNnFOJuL6B8wF1lfnhth39bD2ORF01kvMj4lJpy30H3Y2-YUTFPWVKUPdUQlQ/exec";
+var QS = new URLSearchParams(location.search);
+var VIEW = QS.get("v") || "phone";
+var KEY = QS.get("key") || "";
+var URL_BASE = "https://ancnat.github.io/hoshii-button/";
+var GAS_URL = URL_BASE;
 var CAP = 500;
+var MAX_ITEMS = 3;
+
+/* Googleのログイン情報を送らずにApps Scriptとやりとりする（google.script.run の代わり） */
+window.google = { script: { get run(){
+  var ok = null, ng = null;
+  var h = { withSuccessHandler: function(f){ ok = f; return h; }, withFailureHandler: function(f){ ng = f; return h; } };
+  ["getState","tap","adminSaveSpeakers","adminSetCurrent","adminSetPhase","adminReset"].forEach(function(name){
+    h[name] = function(){
+      var args = Array.prototype.slice.call(arguments);
+      fetch(API, { method: "POST", credentials: "omit", cache: "no-store", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: name, args: args }) })
+        .then(function(r){ return r.json(); })
+        .then(function(d){ if (d && d.error){ if (ng) ng({ message: String(d.error).replace(/^Error:\s*/, "") }); } else if (ok) ok(d); })
+        .catch(function(e){ if (ng) ng(e); });
+    };
+  });
+  return h;
+} } };
+
 var GENRE = {
   "買": { label: "買ってよかった", btn: "欲しい！" },
   "体": { label: "体験してよかった", btn: "いいね！" },
   "辞": { label: "やめてよかった", btn: "辞めて正解！" }
 };
+
 function $(id){ return document.getElementById(id); }
 function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function btnText(g){ return (GENRE[g] || GENRE["買"]).btn; }
-function chip(g){ var c = el("span", "chip g-" + g); c.appendChild(el("b", null, g)); c.appendChild(document.createTextNode((GENRE[g] || GENRE["買"]).label)); return c; }
+function chip(g){ var c = el("span", "chip g-" + g); var b = el("b", null, g); c.appendChild(b); c.appendChild(document.createTextNode((GENRE[g] || GENRE["買"]).label)); return c; }
 
 var state = { speakers: [], current: null, phase: "lt", totals: {}, resetAt: 0 };
-var loaded = false, mine = {}, pending = {}, sending = false;
+var mine = {}, pending = {}, sending = false, lastShown = {}, lastSpeaker = null, draft = null, draftDirty = false;
 
 function loadMine(){ try { var m = JSON.parse(localStorage.getItem("hoshii_mine2") || "{}"); mine = (m.r === state.resetAt) ? (m.c || {}) : {}; } catch(e){} }
 function saveMine(){ try { localStorage.setItem("hoshii_mine2", JSON.stringify({ r: state.resetAt, c: mine })); } catch(e){} }
+
 function curSpeaker(){
   for (var i = 0; i < state.speakers.length; i++){
     var sp = state.speakers[i], items = sp.items || [];
@@ -164,13 +253,21 @@ function curSpeaker(){
   }
   return null;
 }
+function total(id){ return (state.totals[id] || 0) + (pending[id] || 0); }
 
+/* ---------- 描画 ---------- */
 function render(){
+  var v = VIEW === "screen" ? "screen" : (VIEW === "admin" ? "admin" : "phone");
+  ["phone","screen","admin"].forEach(function(x){ $(x).classList.toggle("hidden", x !== v); });
   var sp = curSpeaker(), result = state.phase === "result";
   var live = sp && sp.items && sp.items.length;
   document.body.classList.toggle("is-result", result);
-  if (!loaded){ $("p-wait").innerHTML = "読み込み中です…"; return; }
-  $("p-wait").innerHTML = "まもなく始まります。<br>発表が始まったら、ここにボタンが出ます。";
+  if (v === "phone") renderPhone(sp, live, result);
+  if (v === "screen") renderScreen(sp, live, result);
+  if (v === "admin") drawAdmin();
+}
+
+function renderPhone(sp, live, result){
   $("p-wait").classList.toggle("hidden", result || !!live);
   $("p-live").classList.toggle("hidden", result || !live);
   $("p-result").classList.toggle("hidden", !result);
@@ -192,12 +289,49 @@ function render(){
       card.appendChild(left); card.appendChild(btn); card.appendChild(m);
       box.appendChild(card);
     });
+    var lg = $("p-legend"); lg.innerHTML = "";
+    ["買","体","辞"].forEach(function(g){ lg.appendChild(chip(g)); });
   }
   sp.items.forEach(function(it){
     var n = mine[it.id] || 0;
     var m = box.querySelector('.mine[data-id="' + it.id + '"] b'); if (m) m.textContent = n;
     var b = box.querySelector('.heart-btn[data-id="' + it.id + '"]');
     if (b){ b.disabled = n >= CAP; b.textContent = n >= CAP ? "上限です" : btnText(it.genre); }
+  });
+}
+
+function renderScreen(sp, live, result){
+  $("s-live").classList.toggle("hidden", result);
+  $("s-result").classList.toggle("hidden", !result);
+  if (result){ drawRanking($("s-rank")); return; }
+  var box = $("s-items");
+  if (!live){
+    $("s-badge").classList.add("hidden");
+    $("s-name").textContent = "まもなく始まります";
+    box.innerHTML = ""; box.dataset.sig = ""; lastSpeaker = null; lastShown = {};
+    return;
+  }
+  $("s-badge").classList.remove("hidden");
+  $("s-name").textContent = sp.name;
+  var sig = sp.id + "|" + sp.items.map(function(it){ return it.id + it.genre + it.title; }).join(",");
+  if (box.dataset.sig !== sig){
+    box.dataset.sig = sig; box.innerHTML = "";
+    sp.items.forEach(function(it){
+      var c = el("div", "s-item"); c.dataset.id = it.id;
+      c.appendChild(chip(it.genre));
+      c.appendChild(el("div", "t", it.title));
+      var n = el("div", "n"); n.innerHTML = "<span>0</span><small></small>"; n.lastChild.textContent = btnText(it.genre);
+      c.appendChild(n); box.appendChild(c);
+    });
+  }
+  if (lastSpeaker !== sp.id){ lastShown = {}; lastSpeaker = sp.id; }
+  sp.items.forEach(function(it){
+    var t = total(it.id);
+    var card = box.querySelector('.s-item[data-id="' + it.id + '"]');
+    if (!card) return;
+    card.querySelector(".n span").textContent = t;
+    if (lastShown[it.id] != null && t > lastShown[it.id]) spawnHearts(t - lastShown[it.id], card);
+    lastShown[it.id] = t;
   });
 }
 
@@ -225,19 +359,80 @@ function drawRanking(box){
   });
 }
 
-/* ---------- サーバーとのやりとり（Googleのログイン情報は送らない） ---------- */
+function drawAdmin(){
+  var sp0 = curSpeaker(), mb = $("a-mode");
+  if (state.phase === "result"){ mb.className = "mode-box mode-result"; mb.innerHTML = "いまの画面：🏆 結果発表中<small>投影画面とスマホにランキングが出ています</small>"; }
+  else if (sp0){ mb.className = "mode-box mode-lt"; mb.textContent = "いまの画面：🎤 LT中"; var sm = el("small", null, sp0.name + "「" + sp0.items[0].title + "」のボタンが出ています"); mb.appendChild(sm); }
+  else { mb.className = "mode-box mode-wait"; mb.innerHTML = "いまの画面：⏸ 待機中<small>だれも選ばれていません（スマホは「まもなく始まります」）</small>"; }
+  $("a-result").classList.toggle("active", state.phase === "result");
+  $("a-back").classList.toggle("active", state.phase !== "result");
+  var list = $("a-list");
+  if (draft === null){
+    draft = state.speakers.map(function(s){ return { id: s.id, name: s.name, items: (s.items || []).map(function(it){ return { id: it.id, genre: it.genre, title: it.title }; }) }; });
+    list.dataset.built = "";
+  }
+  if (!list.dataset.built){
+    list.innerHTML = "";
+    draft.forEach(function(s, i){
+      var blk = el("div", "spk-block");
+      var head = el("div", "spk-head");
+      head.appendChild(el("span", null, (i + 1) + "."));
+      var n = el("input"); n.placeholder = "登壇者の名前"; n.value = s.name || ""; n.oninput = function(){ s.name = n.value; draftDirty = true; };
+      var del = el("button", "btn light small", "✕"); del.title = "この登壇者を削除";
+      del.onclick = function(){ draftDirty = true; draft.splice(i, 1); list.dataset.built = ""; drawAdmin(); };
+      head.appendChild(n); head.appendChild(del); blk.appendChild(head);
+      s.items.forEach(function(it, j){
+        var r = el("div", "item-edit");
+        r.appendChild(el("span", "hint", "品" + (j + 1)));
+        var sel = el("select");
+        ["買","体","辞"].forEach(function(g){ var o = el("option", null, g + "：" + GENRE[g].label); o.value = g; if (it.genre === g) o.selected = true; sel.appendChild(o); });
+        sel.onchange = function(){ it.genre = sel.value; draftDirty = true; };
+        var t = el("input"); t.placeholder = "紹介するもの（例：電動歯ブラシ）"; t.value = it.title || ""; t.oninput = function(){ it.title = t.value; draftDirty = true; };
+        var x = el("button", "btn light small", "✕"); x.title = "この品を削除";
+        x.onclick = function(){ draftDirty = true; s.items.splice(j, 1); list.dataset.built = ""; drawAdmin(); };
+        r.appendChild(sel); r.appendChild(t); r.appendChild(x); blk.appendChild(r);
+      });
+      if (s.items.length < MAX_ITEMS){
+        var add = el("button", "btn light small", "＋ 品を追加（あと" + (MAX_ITEMS - s.items.length) + "品）");
+        add.style.marginTop = "10px";
+        add.onclick = function(){ draftDirty = true; s.items.push({ id: "i" + Date.now().toString(36) + Math.floor(Math.random() * 1000), genre: "買", title: "" }); list.dataset.built = ""; drawAdmin(); };
+        blk.appendChild(add);
+      }
+      list.appendChild(blk);
+    });
+    list.dataset.built = "1";
+  }
+  var pick = $("a-pick"); pick.innerHTML = "";
+  var none = el("button", state.current ? "" : "on", "（だれも選ばない：待機画面）");
+  none.onclick = function(){ admin("adminSetCurrent", null); };
+  pick.appendChild(none);
+  state.speakers.forEach(function(s){
+    pick.appendChild(el("div", "pick-name", s.name));
+    if (!(s.items || []).length) pick.appendChild(el("div", "hint", "品が未登録です"));
+    (s.items || []).forEach(function(it){
+      var b = el("button", it.id === state.current ? "on" : "");
+      b.appendChild(chip(it.genre));
+      b.appendChild(document.createTextNode("　" + it.title));
+      var c = el("span", "cnt", (state.totals[it.id] || 0) + " " + btnText(it.genre));
+      b.appendChild(c);
+      b.onclick = function(){ admin("adminSetCurrent", it.id); };
+      pick.appendChild(b);
+    });
+  });
+}
+
+/* ---------- サーバーとのやりとり ---------- */
 function apply(s){
-  if (!s || !Array.isArray(s.speakers)) return;
+  if (!s) return;
+  if (VIEW === "admin" && !draftDirty) draft = null;
   var reset = s.resetAt !== state.resetAt;
-  state = s; loaded = true;
+  state = s;
   if (reset) loadMine();
   render();
 }
 function poll(){
-  fetch(API + "?api=state&t=" + Date.now(), { credentials: "omit", cache: "no-store" })
-    .then(function(r){ return r.json(); })
-    .then(function(s){ apply(s); setTimeout(poll, 2000); })
-    .catch(function(){ setTimeout(poll, 3000); });
+  google.script.run.withSuccessHandler(function(s){ apply(s); setTimeout(poll, VIEW === "screen" ? 1000 : 2000); })
+    .withFailureHandler(function(){ setTimeout(poll, 3000); }).getState();
 }
 function flush(){
   if (sending) return;
@@ -245,12 +440,18 @@ function flush(){
   for (var k in send) if (send[k]) { any = true; break; }
   if (!any) return;
   pending = {}; sending = true;
-  fetch(API, { method: "POST", credentials: "omit", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "tap", counts: send }) })
-    .then(function(r){ return r.json(); })
-    .then(function(s){ sending = false; apply(s); })
-    .catch(function(){ sending = false; for (var k in send) pending[k] = (pending[k] || 0) + send[k]; });
+  google.script.run
+    .withSuccessHandler(function(s){ sending = false; apply(s); })
+    .withFailureHandler(function(){ sending = false; for (var k in send) pending[k] = (pending[k] || 0) + send[k]; })
+    .tap(send);
 }
 setInterval(flush, 1200);
+
+function admin(fn, arg){
+  google.script.run.withSuccessHandler(function(s){ draft = null; apply(s); $("a-status").textContent = ""; })
+    .withFailureHandler(function(e){ $("a-status").style.color = "#c0392b"; $("a-status").textContent = "うまくいきませんでした：" + (e && e.message ? e.message : ""); })
+    [fn](KEY, arg);
+}
 
 function tapNow(id, ev){
   if (state.phase === "result") return;
@@ -265,6 +466,39 @@ function tapNow(id, ev){
   render();
 }
 
+function spawnHearts(n, card){
+  var scr = $("screen"), emojis = ["💗","💖","❤️","🧡","💕"]; n = Math.min(n, 20);
+  var r = card.getBoundingClientRect(), sr = scr.getBoundingClientRect();
+  var cx = r.left - sr.left + r.width / 2;
+  for (var i = 0; i < n; i++){
+    setTimeout(function(){
+      var h = el("div", "float-heart", emojis[Math.floor(Math.random() * emojis.length)]);
+      h.style.left = (cx - 22 + (Math.random() * r.width * 0.8 - r.width * 0.4)) + "px";
+      h.style.setProperty("--dx", (Math.random() * 120 - 60) + "px");
+      h.style.setProperty("--t", (2.2 + Math.random() * 1.6) + "s");
+      scr.appendChild(h); setTimeout(function(){ h.remove(); }, 4000);
+    }, i * 90);
+  }
+}
+
+/* ---------- 開始 ---------- */
+if (VIEW === "screen" && window.QRCode){ new QRCode($("qr"), { text: URL_BASE, width: 220, height: 220, colorDark: "#3a2a22", colorLight: "#ffffff" }); }
+if (VIEW === "admin"){
+  $("link-screen").href = GAS_URL + "?v=screen";
+  $("link-phone").href = URL_BASE;
+  $("url-text").textContent = "投票用（QRの飛び先）：" + URL_BASE + "\n投影用：" + GAS_URL + "?v=screen";
+  $("a-add").onclick = function(){ draftDirty = true; draft.push({ id: "s" + Date.now().toString(36), name: "", items: [{ id: "i" + Date.now().toString(36), genre: "買", title: "" }] }); $("a-list").dataset.built = ""; drawAdmin(); };
+  $("a-save").onclick = function(){
+    google.script.run.withSuccessHandler(function(s){ draftDirty = false; draft = null; apply(s); $("a-save-status").textContent = "保存しました（" + s.speakers.length + "人）"; })
+      .withFailureHandler(function(e){ $("a-save-status").textContent = "保存できませんでした：" + (e && e.message ? e.message : ""); })
+      .adminSaveSpeakers(KEY, draft);
+  };
+  $("a-result").onclick = function(){ admin("adminSetPhase", "result"); };
+  $("a-back").onclick = function(){ admin("adminSetPhase", "lt"); };
+  $("a-reset").onclick = function(){ $("a-confirm").classList.remove("hidden"); };
+  $("a-reset-no").onclick = function(){ $("a-confirm").classList.add("hidden"); };
+  $("a-reset-yes").onclick = function(){ $("a-confirm").classList.add("hidden"); admin("adminReset"); $("a-status").style.color = ""; };
+}
 loadMine();
 render();
 poll();
