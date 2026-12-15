@@ -87,14 +87,17 @@
   .phone-rank .rank-badge{width:26px;height:26px;font-size:14px}
 
   /* admin */
-  #admin{max-width:820px;margin:0 auto;padding-bottom:60px}
+  #admin{max-width:1500px;margin:0 auto;padding-bottom:60px}
+  .admin-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 8px;align-items:start}
+  .admin-live{position:sticky;top:0;max-height:100vh;overflow:auto}
+  @media (max-width:1000px){ .admin-grid{grid-template-columns:1fr} .admin-live{position:static;max-height:none} }
   #admin section{background:var(--card);border:2px solid var(--line);border-radius:18px;margin:18px 16px;padding:18px}
   #admin h3{font-size:18px;margin-bottom:12px}
   .hint{font-size:13px;color:var(--sub);margin-bottom:12px;line-height:1.7}
   .spk-block{border:2px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;background:var(--bg)}
   .spk-head{display:grid;grid-template-columns:30px 1fr 40px;gap:8px;align-items:center}
   .spk-head span{font-weight:800}
-  .item-edit{display:grid;grid-template-columns:30px 150px 1fr 40px;gap:8px;align-items:center;margin-top:8px}
+  .item-edit{display:grid;grid-template-columns:30px 200px 1fr 40px;gap:8px;align-items:center;margin-top:8px}
   #admin input,#admin select{border:2px solid var(--line);border-radius:10px;padding:9px 10px;width:100%;background:#fff;color:var(--ink)}
   .btn{background:var(--ink);color:#fff;border-radius:12px;padding:11px 18px;font-weight:800;text-decoration:none;display:inline-block}
   .btn.light{background:var(--line);color:var(--ink)}
@@ -164,12 +167,8 @@
 <div id="admin" class="hidden">
   <div class="title-band">運営メニュー</div>
   <div class="mode-box mode-wait" id="a-mode">いまの画面：待機中</div>
-  <section>
-    <h3>画面のURL</h3>
-    <p class="hint">投影用はプロジェクターのPCで開いてください。参加者は投影画面のQRコードから入ります。</p>
-    <div class="row"><a class="btn accent" id="link-screen" target="_blank">投影用画面を開く</a><a class="btn light" id="link-phone" target="_blank">投票画面を開く</a></div>
-    <div class="url" id="url-text"></div>
-  </section>
+  <div class="admin-grid">
+  <div class="admin-col">
   <section>
     <h3>1. 登壇者と紹介するものを登録</h3>
     <p class="hint">1人につき最大3品まで。ジャンルは「買（買ってよかった）」「体（体験・行ってよかった）」「辞（やめてよかった）」から選びます。入力したら「保存」を押してください。上から発表順です。</p>
@@ -180,6 +179,23 @@
     </div>
     <div class="status" id="a-save-status"></div>
   </section>
+  <section>
+    <h3>画面のURL</h3>
+    <p class="hint">投影用はプロジェクターのPCで開いてください。参加者は投影画面のQRコードから入ります。</p>
+    <div class="row"><a class="btn accent" id="link-screen" target="_blank">投影用画面を開く</a><a class="btn light" id="link-phone" target="_blank">投票画面を開く</a></div>
+    <div class="url" id="url-text"></div>
+  </section>
+  <section>
+    <h3>リセット</h3>
+    <p class="hint">リハーサル後などに、押された数をすべて0に戻します。登壇者の登録は残ります。</p>
+    <button class="btn danger" id="a-reset">投票をリセット</button>
+    <div class="confirm-box hidden" id="a-confirm">本当にリセットしますか？元に戻せません。
+      <div class="row" style="margin-top:8px"><button class="btn danger small" id="a-reset-yes">リセットする</button><button class="btn light small" id="a-reset-no">やめる</button></div>
+    </div>
+    <div class="status" id="a-status"></div>
+  </section>
+  </div>
+  <div class="admin-col admin-live">
   <section>
     <h3>2. いま発表中の品を選ぶ</h3>
     <p class="hint">選んだ品だけ、スマホにボタンが出ます（買＝欲しい！／体＝いいね！／辞＝辞めて正解！）。紹介する品が変わるたびに押してください。</p>
@@ -192,15 +208,8 @@
       <button class="btn light" id="a-back">LT中の画面に戻す</button>
     </div>
   </section>
-  <section>
-    <h3>リセット</h3>
-    <p class="hint">リハーサル後などに、押された数をすべて0に戻します。登壇者の登録は残ります。</p>
-    <button class="btn danger" id="a-reset">投票をリセット</button>
-    <div class="confirm-box hidden" id="a-confirm">本当にリセットしますか？元に戻せません。
-      <div class="row" style="margin-top:8px"><button class="btn danger small" id="a-reset-yes">リセットする</button><button class="btn light small" id="a-reset-no">やめる</button></div>
-    </div>
-    <div class="status" id="a-status"></div>
-  </section>
+  </div>
+  </div>
 </div>
 
 <script>
